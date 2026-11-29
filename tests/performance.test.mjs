@@ -181,6 +181,14 @@ test('dashboard reparado preserva categorias e recorrências financeiras', async
   assert.match(migration, /'expenseRecurrences'/);
 });
 
+test('devolução mantém a entrada histórica para não produzir recebido negativo', async () => {
+  const migration = await source('supabase/migrations/202611290004_fix_refund_cash_balance.sql');
+
+  assert.match(migration, /rename to get_financial_dashboard_before_refund_cash_fix/);
+  assert.match(migration, /r\.reversal_type\s*=\s*'refund'/);
+  assert.match(migration, /'cashPayments'/);
+});
+
 test('agenda aplica conflitos e privacidade no banco', async () => {
   const [migration, timing] = await Promise.all([
     source('supabase/migrations/202611280002_appointments.sql'),
