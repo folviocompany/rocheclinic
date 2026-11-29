@@ -172,6 +172,15 @@ test('correção financeira separa pagamentos históricos dos valores ativos', a
   assert.match(migration, /create or replace function public\.get_financial_dashboard/);
 });
 
+test('dashboard reparado preserva categorias e recorrências financeiras', async () => {
+  const migration = await source('supabase/migrations/202611290003_restore_financial_dashboard_extensions.sql');
+
+  assert.match(migration, /rename to get_financial_dashboard_receivable_lifecycle/);
+  assert.match(migration, /perform public\.materialize_expense_recurrences\(p_end\)/);
+  assert.match(migration, /'expenseCategories'/);
+  assert.match(migration, /'expenseRecurrences'/);
+});
+
 test('agenda aplica conflitos e privacidade no banco', async () => {
   const [migration, timing] = await Promise.all([
     source('supabase/migrations/202611280002_appointments.sql'),

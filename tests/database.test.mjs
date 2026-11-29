@@ -38,6 +38,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/202611280003_appointment_status_timing.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611290001_repair_receivable_cancellation.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611290002_repair_receivable_reversal_lifecycle.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202611290003_restore_financial_dashboard_extensions.sql', import.meta.url), 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [ester, izabela, outsider]);
   await db.query("insert into profiles (id, display_name) values ($1, 'Profissional A'), ($2, 'Profissional B')", [ester, izabela]);
   await db.query("insert into professionals (id, user_id, specialty) values ($1, $2, 'Área A'), ($3, $4, 'Área B')", [p1, ester, p2, izabela]);
@@ -478,6 +479,11 @@ test('dashboard financeiro é consolidado em uma única função segura', async 
   assert.ok(Array.isArray(dashboard.procedures));
   assert.ok(Array.isArray(dashboard.openReceivables));
   assert.ok(Array.isArray(dashboard.openExpenses));
+  assert.ok(Array.isArray(dashboard.cashReversals));
+  assert.ok(Array.isArray(dashboard.reversibleEntries));
+  assert.ok(Array.isArray(dashboard.reopenableEntries));
+  assert.ok(Array.isArray(dashboard.expenseCategories));
+  assert.ok(Array.isArray(dashboard.expenseRecurrences));
   assert.ok(dashboard.receivables.some((item) => item.description === 'Atendimento teste'));
   assert.ok(dashboard.procedures.length > 0);
   assert.ok(dashboard.procedures.every((item) => item.professional_id === p1));
