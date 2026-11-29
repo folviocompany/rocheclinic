@@ -5,9 +5,18 @@ import { readFile } from 'node:fs/promises';
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('rotas privadas exibem feedback imediato durante a navegação', async () => {
-  const loading = await source('src/app/(dashboard)/loading.tsx');
+  const [loading, shell, links] = await Promise.all([
+    source('src/app/(dashboard)/loading.tsx'),
+    source('src/components/layout/app-shell.tsx'),
+    source('src/components/layout/navigation-links.tsx'),
+  ]);
   assert.match(loading, /aria-label=["']Carregando página["']/);
   assert.match(loading, /skeleton/i);
+  assert.match(shell, /NavigationLinks/);
+  assert.match(links, /useLinkStatus/);
+  assert.match(links, /usePathname/);
+  assert.match(links, /aria-current/);
+  assert.doesNotMatch(links, /prefetch=\{true\}/);
 });
 
 test('ações não disparam refresh duplicado depois de revalidatePath', async () => {
