@@ -22,11 +22,16 @@ test('ações não disparam refresh duplicado depois de revalidatePath', async (
   }
 });
 
-test('DAL valida o token de forma eficiente e busca perfil em paralelo', async () => {
+test('DAL valida o token e consolida o contexto administrativo em uma RPC', async () => {
   const dal = await source('src/features/auth/data-access.ts');
   assert.match(dal, /auth\.getClaims\(\)/);
+  assert.match(dal, /rpc\(['"]get_current_member_context['"]\)/);
   assert.match(dal, /Promise\.all\(\[/);
   assert.doesNotMatch(dal, /select\(['"]\*['"]\)/);
+  assert.ok(dal.indexOf('get_current_member_context') < dal.indexOf('Promise.all'));
+  const migration = await source('supabase/migrations/202611280001_member_context_rpc.sql');
+  assert.match(migration, /security definer/);
+  assert.match(migration, /p\.id\s*=\s*auth\.uid\(\)/);
 });
 
 test('proxy de sessão não intercepta a página pública de login', async () => {

@@ -31,6 +31,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/202611170004_expense_categories.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611180001_expense_recurrences.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611220001_repair_payable_actions.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202611280001_member_context_rpc.sql', import.meta.url), 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [ester, izabela, outsider]);
   await db.query("insert into profiles (id, display_name) values ($1, 'Profissional A'), ($2, 'Profissional B')", [ester, izabela]);
   await db.query("insert into professionals (id, user_id, specialty) values ($1, $2, 'Área A'), ($3, $4, 'Área B')", [p1, ester, p2, izabela]);
@@ -56,6 +57,15 @@ test('conta Auth sem vínculo administrativo não acessa dados', async () => {
   for (const table of ['profiles', 'professionals', 'procedures', 'clients', 'rooms', 'business_settings', 'audit_logs']) {
     assert.equal((await asUser(outsider, `select * from ${table}`)).rows.length, 0);
   }
+});
+
+test('contexto autenticado consolida somente perfil e profissional da própria conta', async () => {
+  const context = (await asUser(ester, 'select get_current_member_context() as context')).rows[0].context;
+  assert.deepEqual(context, {
+    profile: { id: ester, display_name: 'Profissional A', active: true },
+    professional: { id: p1, user_id: ester, specialty: 'Área A', color: '#B66F8B' },
+  });
+  assert.equal((await asUser(outsider, 'select get_current_member_context() as context')).rows[0].context, null);
 });
 test('usuário anônimo não acessa tabelas', async () => {
   await db.exec('set role anon');
