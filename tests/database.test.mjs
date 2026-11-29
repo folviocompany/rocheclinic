@@ -9,6 +9,8 @@ const izabela = '10000000-0000-0000-0000-000000000002';
 const outsider = '10000000-0000-0000-0000-000000000003';
 const p1 = '20000000-0000-0000-0000-000000000001';
 const p2 = '20000000-0000-0000-0000-000000000002';
+const room1 = '30000000-0000-0000-0000-000000000001';
+const room2 = '30000000-0000-0000-0000-000000000002';
 async function asUser(id, query, params = []) {
   await db.exec('set role authenticated');
   await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
@@ -32,9 +34,11 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/202611180001_expense_recurrences.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611220001_repair_payable_actions.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611280001_member_context_rpc.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202611280002_appointments.sql', import.meta.url), 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [ester, izabela, outsider]);
   await db.query("insert into profiles (id, display_name) values ($1, 'Profissional A'), ($2, 'Profissional B')", [ester, izabela]);
   await db.query("insert into professionals (id, user_id, specialty) values ($1, $2, 'Área A'), ($3, $4, 'Área B')", [p1, ester, p2, izabela]);
+  await db.query("insert into rooms (id, name) values ($1, 'Sala 1'), ($2, 'Sala 2')", [room1, room2]);
   await asUser(ester, "insert into procedures (professional_id, name, category, price_cents, duration_minutes) values ($1, 'Serviço A', 'A', 15000, 60)", [p1]);
   await asUser(izabela, "insert into procedures (professional_id, name, category, price_cents, duration_minutes) values ($1, 'Serviço B', 'B', 20000, 45)", [p2]);
 });
@@ -109,6 +113,73 @@ test('impede duplicidade exata e preserva autoria no banco', async () => {
 
 test('cliente não pode ser apagada pela aplicação', async () => {
   await assert.rejects(asUser(ester, "delete from clients where phone_digits = '92999999999'"), /permission denied/);
+});
+
+test('agenda bloqueia conflitos de profissional e sala no banco', async () => {
+  const clientId = (await asUser(ester, "insert into clients (full_name, phone_digits) values ('Cliente da Agenda', '92988887777') returning id")).rows[0].id;
+  const procedure1 = (await asUser(ester, "select id from procedures where professional_id=$1 limit 1", [p1])).rows[0].id;
+  const procedure2 = (await asUser(izabela, "select id from procedures where professional_id=$1 limit 1", [p2])).rows[0].id;
+
+  await asUser(ester, "select create_appointment($1,$2,$3,'2027-01-10','10:00','11:00',8000,'Primeiro horário')", [clientId, procedure1, room1]);
+  await assert.rejects(
+    asUser(ester, "select create_appointment($1,$2,$3,'2027-01-10','10:30','11:30',8000,'Conflito profissional')", [clientId, procedure1, room2]),
+    /Conflito na agenda da profissional/,
+  );
+  await assert.rejects(
+    asUser(izabela, "select create_appointment($1,$2,$3,'2027-01-10','10:30','11:30',9000,'Conflito sala')", [clientId, procedure2, room1]),
+    /Conflito de utilização da sala/,
+  );
+  await asUser(izabela, "select create_appointment($1,$2,$3,'2027-01-10','10:30','11:30',9000,'Outra sala')", [clientId, procedure2, room2]);
+  const scheduledDuration = (await asUser(izabela, "select duration_minutes from appointments where starts_at='2027-01-10 14:30:00+00'")).rows[0].duration_minutes;
+  assert.equal(scheduledDuration, 60);
+  await assert.rejects(
+    asUser(ester, "select create_appointment($1,$2,$3,'2027-01-10','13:00','13:04',8000,'Muito curto')", [clientId, procedure1, room1]),
+    /deve durar entre 5 minutos/,
+  );
+});
+
+test('consulta cruzada da agenda oculta cliente, procedimento, valor e observações', async () => {
+  const esterRows = (await asUser(ester, "select get_appointments_window('2027-01-10','2027-01-11','all') as agenda")).rows[0].agenda;
+  const own = esterRows.find((item) => item.isOwn);
+  const other = esterRows.find((item) => !item.isOwn);
+
+  assert.equal(own.clientName, 'Cliente da Agenda');
+  assert.equal(own.procedureName, 'Serviço A');
+  assert.equal(own.expectedAmountCents, 8000);
+  assert.equal(own.administrativeNotes, 'Primeiro horário');
+  assert.equal(other.clientName, null);
+  assert.equal(other.id, null);
+  assert.equal(other.procedureName, null);
+  assert.equal(other.expectedAmountCents, null);
+  assert.equal(other.administrativeNotes, null);
+  assert.equal((await asUser(ester, 'select count(*)::int as total from appointments')).rows[0].total, 1);
+  await assert.rejects(asUser(ester, "update appointments set administrative_notes='Atalho indevido'"), /permission denied/);
+  await assert.rejects(
+    asUser(outsider, "select get_appointments_window('2027-01-10','2027-01-11','all')"),
+    /Profissional não autorizada/,
+  );
+});
+
+test('mudança de status preserva histórico e cancelamento libera o horário', async () => {
+  const appointment = (await asUser(ester, "select id from appointments where starts_at='2027-01-10 14:00:00+00'")).rows[0];
+  assert.ok(appointment?.id);
+  await assert.rejects(
+    asUser(izabela, "select change_appointment_status($1,'confirmed','Tentativa indevida')", [appointment.id]),
+    /Alteração não autorizada/,
+  );
+  await asUser(ester, "select change_appointment_status($1,'confirmed','Confirmado pela cliente')", [appointment.id]);
+  await asUser(ester, "select change_appointment_status($1,'cancelled','Lançamento de teste')", [appointment.id]);
+
+  const history = (await asUser(ester, 'select from_status,to_status,reason from appointment_status_history where appointment_id=$1 order by created_at', [appointment.id])).rows;
+  assert.deepEqual(history, [
+    { from_status: null, to_status: 'scheduled', reason: null },
+    { from_status: 'scheduled', to_status: 'confirmed', reason: 'Confirmado pela cliente' },
+    { from_status: 'confirmed', to_status: 'cancelled', reason: 'Lançamento de teste' },
+  ]);
+
+  const clientId = (await asUser(ester, "select id from clients where phone_digits='92988887777'")).rows[0].id;
+  const procedureId = (await asUser(ester, "select id from procedures where professional_id=$1 limit 1", [p1])).rows[0].id;
+  await asUser(ester, "select create_appointment($1,$2,$3,'2027-01-10','10:30','11:30',8000,'Horário liberado')", [clientId, procedureId, room1]);
 });
 
 test('receita com pagamento parcial não duplica faturamento', async () => {

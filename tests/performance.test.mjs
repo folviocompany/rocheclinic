@@ -150,6 +150,18 @@ test('gasto pendente separa cancelamento de estorno e usa funções reparadas', 
   assert.match(migration, /updated_by\s*=\s*auth\.uid\(\)/);
 });
 
+test('agenda aplica conflitos e privacidade no banco', async () => {
+  const migration = await source('supabase/migrations/202611280002_appointments.sql');
+  assert.match(migration, /validate_appointment_conflicts/);
+  assert.match(migration, /for update/);
+  assert.match(migration, /Conflito na agenda da profissional/);
+  assert.match(migration, /Conflito de utilização da sala/);
+  assert.match(migration, /create function public\.create_appointment[\s\S]*for update;[\s\S]*insert into public\.appointments/);
+  assert.match(migration, /get_appointments_window/);
+  assert.match(migration, /professional_id\s*=\s*\(select public\.own_professional_id\(\)\)/);
+  assert.doesNotMatch(migration, /grant delete on public\.appointments/);
+});
+
 test('exportação CSV usa a leitura consolidada e exige a camada autenticada', async () => {
   const route = await source('src/app/(dashboard)/financeiro/exportar/route.ts');
   assert.match(route, /getFinancialDashboardData/);

@@ -11,6 +11,9 @@ export type PaymentMethod = 'pix' | 'cash' | 'debit_card' | 'credit_card' | 'tra
 export type FinancialReversal = { id: string; target_type: 'receivable' | 'expense'; target_id: string; reversal_type: 'correction' | 'refund'; amount_cents: number; effective_date: string; original_paid_at: string | null; reason: string; reopened_at: string | null; reopened_by: string | null; reopen_reason: string | null; created_by: string; created_at: string };
 export type ExpenseCategory = { id: string; name: string; active: boolean; created_by: string; updated_by: string; created_at: string; updated_at: string };
 export type ExpenseRecurrence = { id: string; description: string; category_id: string; amount_cents: number; responsibility: 'individual' | 'shared'; professional_id: string | null; day_of_month: number; next_occurrence_date: string; active: boolean; stopped_at: string | null; created_by: string; updated_by: string; created_at: string; updated_at: string };
+export type AppointmentStatus = 'scheduled' | 'confirmed' | 'in_service' | 'completed' | 'cancelled' | 'no_show';
+export type Appointment = { id: string; professional_id: string; client_id: string; procedure_id: string; room_id: string | null; starts_at: string; ends_at: string; procedure_name: string; procedure_category: string; duration_minutes: number; expected_amount_cents: number; status: AppointmentStatus; administrative_notes: string | null; cancellation_reason: string | null; cancelled_at: string | null; cancelled_by: string | null; created_by: string; updated_by: string; created_at: string; updated_at: string };
+export type AppointmentStatusHistory = { id: string; appointment_id: string; from_status: AppointmentStatus | null; to_status: AppointmentStatus; reason: string | null; changed_by: string; created_at: string };
 export type Database = { public: { Tables: {
   profiles: Table<Profile>;
   professionals: Table<Professional>;
@@ -22,6 +25,8 @@ export type Database = { public: { Tables: {
   financial_reversals: Table<FinancialReversal>;
   expense_categories: Table<ExpenseCategory>;
   expense_recurrences: Table<ExpenseRecurrence>;
+  appointments: Table<Appointment>;
+  appointment_status_history: Table<AppointmentStatusHistory>;
   rooms: Table<{ id: string; name: string; active: boolean; created_at: string; updated_at: string }>;
   business_settings: Table<{ id: number; name: string; timezone: string; currency: string; created_at: string; updated_at: string }>;
   audit_logs: Table<{ id: string; actor_id: string | null; table_name: string; record_id: string; action: string; created_at: string }>;
@@ -41,4 +46,7 @@ export type Database = { public: { Tables: {
   stop_expense_recurrence: { Args: { p_id: string }; Returns: undefined };
   get_financial_dashboard: { Args: { p_start: string; p_end: string }; Returns: Json };
   get_current_member_context: { Args: Record<string, never>; Returns: Json };
+  create_appointment: { Args: { p_client_id: string; p_procedure_id: string; p_room_id: string | null; p_date: string; p_start_time: string; p_end_time: string; p_expected_amount_cents: number | null; p_administrative_notes: string | null }; Returns: string };
+  change_appointment_status: { Args: { p_id: string; p_status: AppointmentStatus; p_reason: string | null }; Returns: string };
+  get_appointments_window: { Args: { p_start: string; p_end: string; p_scope?: string }; Returns: Json };
 }; Enums: { [_ in never]: never }; CompositeTypes: { [_ in never]: never } } };
