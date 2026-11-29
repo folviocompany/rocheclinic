@@ -33,6 +33,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/202611170004_expense_categories.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611180001_expense_recurrences.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611220001_repair_payable_actions.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202611290001_repair_receivable_cancellation.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611280001_member_context_rpc.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611280002_appointments.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611280003_appointment_status_timing.sql', import.meta.url), 'utf8'));
@@ -376,11 +377,13 @@ test('cancela receita sem recebimento e preserva justificativa e autoria', async
   const created = await asUser(ester, "select register_receivable('Receita duplicada', 9000, '2026-11-17', '2026-11-25', null, null, 0, null, null) as id");
   const id = created.rows[0].id;
   await asUser(ester, "select cancel_receivable($1, 'Lançamento duplicado')", [id]);
-  const row = (await asUser(ester, 'select status, cancellation_reason, cancelled_by, cancelled_at from receivables where id = $1', [id])).rows[0];
+  const row = (await asUser(ester, 'select status, cancellation_reason, cancelled_by, cancelled_at, updated_by, updated_at from receivables where id = $1', [id])).rows[0];
   assert.equal(row.status, 'cancelled');
   assert.equal(row.cancellation_reason, 'Lançamento duplicado');
   assert.equal(row.cancelled_by, ester);
   assert.ok(row.cancelled_at);
+  assert.equal(row.updated_by, ester);
+  assert.ok(row.updated_at);
 });
 
 test('não cancela receita com recebimento nem receita de outra profissional', async () => {
