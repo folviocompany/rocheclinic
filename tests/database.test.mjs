@@ -33,10 +33,11 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/202611170004_expense_categories.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611180001_expense_recurrences.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611220001_repair_payable_actions.sql', import.meta.url), 'utf8'));
-  await db.exec(await readFile(new URL('../supabase/migrations/202611290001_repair_receivable_cancellation.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611280001_member_context_rpc.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611280002_appointments.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611280003_appointment_status_timing.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202611290001_repair_receivable_cancellation.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202611290002_repair_receivable_reversal_lifecycle.sql', import.meta.url), 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [ester, izabela, outsider]);
   await db.query("insert into profiles (id, display_name) values ($1, 'Profissional A'), ($2, 'Profissional B')", [ester, izabela]);
   await db.query("insert into professionals (id, user_id, specialty) values ($1, $2, 'Área A'), ($3, $4, 'Área B')", [p1, ester, p2, izabela]);
@@ -409,6 +410,21 @@ test('correção de recebimento reabre o saldo sem apagar pagamentos', async () 
   await asUser(ester, "select reverse_receivable($1, 'correction', '2026-11-17', 'Pagamento lançado por engano')", [id]);
   assert.equal((await asUser(ester, 'select status from receivables where id = $1', [id])).rows[0].status, 'pending');
   assert.equal((await asUser(ester, 'select count(*)::int as total from payments where receivable_id = $1', [id])).rows[0].total, 1);
+  assert.ok((await asUser(ester, 'select reversal_id from payments where receivable_id = $1', [id])).rows[0].reversal_id);
+
+  await asUser(ester, "select register_payment($1, 10000, '2026-11-18', 'pix', 'Recebimento correto')", [id]);
+  assert.equal((await asUser(ester, 'select status from receivables where id = $1', [id])).rows[0].status, 'paid');
+  const payments = (await asUser(ester, 'select reversal_id from payments where receivable_id = $1 order by created_at', [id])).rows;
+  assert.ok(payments[0].reversal_id);
+  assert.equal(payments[1].reversal_id, null);
+});
+
+test('lançamento pode ser cancelado depois que o recebimento foi corrigido', async () => {
+  const id = (await asUser(ester, "select register_receivable('Receita corrigida e cancelada', 8000, '2026-11-17', '2026-11-20', null, null, 8000, 'pix', '2026-11-17') as id")).rows[0].id;
+  await asUser(ester, "select reverse_receivable($1, 'correction', '2026-11-18', 'Recebimento lançado por engano')", [id]);
+  await asUser(ester, "select cancel_receivable($1, 'Lançamento criado por engano')", [id]);
+
+  assert.equal((await asUser(ester, 'select status from receivables where id = $1', [id])).rows[0].status, 'cancelled');
 });
 
 test('devolução real encerra o recebível e registra movimento oposto', async () => {

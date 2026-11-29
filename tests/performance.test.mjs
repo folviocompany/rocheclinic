@@ -160,6 +160,18 @@ test('cancelamento de recebível atualiza a auditoria obrigatória', async () =>
   assert.match(migration, /exists\s*\(select 1 from public\.payments/);
 });
 
+test('correção financeira separa pagamentos históricos dos valores ativos', async () => {
+  const migration = await source('supabase/migrations/202611290002_repair_receivable_reversal_lifecycle.sql');
+
+  assert.match(migration, /alter table public\.payments[\s\S]*add column reversal_id/);
+  assert.match(migration, /update public\.payments[\s\S]*set reversal_id\s*=\s*new_id/);
+  assert.match(migration, /create or replace function public\.validate_payment/);
+  assert.match(migration, /create or replace function public\.refresh_receivable_status/);
+  assert.match(migration, /p\.reversal_id is null/);
+  assert.match(migration, /create or replace function public\.cancel_receivable/);
+  assert.match(migration, /create or replace function public\.get_financial_dashboard/);
+});
+
 test('agenda aplica conflitos e privacidade no banco', async () => {
   const [migration, timing] = await Promise.all([
     source('supabase/migrations/202611280002_appointments.sql'),
