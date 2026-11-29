@@ -150,6 +150,16 @@ test('gasto pendente separa cancelamento de estorno e usa funções reparadas', 
   assert.match(migration, /updated_by\s*=\s*auth\.uid\(\)/);
 });
 
+test('cancelamento de recebível atualiza a auditoria obrigatória', async () => {
+  const migration = await source('supabase/migrations/202611290001_repair_receivable_cancellation.sql');
+
+  assert.match(migration, /create or replace function public\.cancel_receivable[\s\S]*security definer/);
+  assert.match(migration, /updated_by\s*=\s*auth\.uid\(\)/);
+  assert.match(migration, /updated_at\s*=\s*now\(\)/);
+  assert.match(migration, /current_status\s*<>\s*'pending'/);
+  assert.match(migration, /exists\s*\(select 1 from public\.payments/);
+});
+
 test('agenda aplica conflitos e privacidade no banco', async () => {
   const [migration, timing] = await Promise.all([
     source('supabase/migrations/202611280002_appointments.sql'),
