@@ -35,6 +35,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/202611220001_repair_payable_actions.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611280001_member_context_rpc.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611280002_appointments.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202611280003_appointment_status_timing.sql', import.meta.url), 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [ester, izabela, outsider]);
   await db.query("insert into profiles (id, display_name) values ($1, 'Profissional A'), ($2, 'Profissional B')", [ester, izabela]);
   await db.query("insert into professionals (id, user_id, specialty) values ($1, $2, 'Área A'), ($3, $4, 'Área B')", [p1, ester, p2, izabela]);
@@ -180,6 +181,104 @@ test('mudança de status preserva histórico e cancelamento libera o horário', 
   const clientId = (await asUser(ester, "select id from clients where phone_digits='92988887777'")).rows[0].id;
   const procedureId = (await asUser(ester, "select id from procedures where professional_id=$1 limit 1", [p1])).rows[0].id;
   await asUser(ester, "select create_appointment($1,$2,$3,'2027-01-10','10:30','11:30',8000,'Horário liberado')", [clientId, procedureId, room1]);
+});
+
+test('intervalos adjacentes são permitidos e filtros isolam cada agenda', async () => {
+  const clientId = (await asUser(ester, "select id from clients where phone_digits='92988887777'")).rows[0].id;
+  const procedureId = (await asUser(ester, 'select id from procedures where professional_id=$1 limit 1', [p1])).rows[0].id;
+  await asUser(
+    ester,
+    "select create_appointment($1,$2,$3,'2027-01-10','11:30','12:30',8000,'Horário adjacente')",
+    [clientId, procedureId, room1],
+  );
+
+  const mine = (await asUser(ester, "select get_appointments_window('2027-01-10','2027-01-11','mine') as agenda")).rows[0].agenda;
+  assert.equal(mine.length, 3);
+  assert.ok(mine.every((item) => item.professionalId === p1 && item.isOwn));
+
+  const izabelaOnly = (await asUser(ester, "select get_appointments_window('2027-01-10','2027-01-11',$1) as agenda", [p2])).rows[0].agenda;
+  assert.equal(izabelaOnly.length, 1);
+  assert.equal(izabelaOnly[0].professionalId, p2);
+  assert.equal(izabelaOnly[0].isOwn, false);
+  assert.equal(izabelaOnly[0].id, null);
+});
+
+test('agenda rejeita escopo, janela e conta sem vínculo', async () => {
+  await assert.rejects(
+    asUser(ester, "select get_appointments_window('2027-01-10','2027-01-11','escopo-inválido')"),
+    /Filtro de agenda inválido/,
+  );
+  await assert.rejects(
+    asUser(ester, "select get_appointments_window('2027-01-10','2027-01-11','99999999-9999-4999-8999-999999999999')"),
+    /Profissional inválida/,
+  );
+  await assert.rejects(
+    asUser(ester, "select get_appointments_window('2027-01-10','2027-04-15','all')"),
+    /Período da agenda inválido/,
+  );
+
+  const clientId = (await db.query("select id from clients where phone_digits='92988887777'")).rows[0].id;
+  const procedureId = (await db.query('select id from procedures where professional_id=$1 limit 1', [p1])).rows[0].id;
+  const totalBefore = (await db.query('select count(*)::int as total from appointments')).rows[0].total;
+  await assert.rejects(
+    asUser(outsider, "select create_appointment($1,$2,null,'2027-01-11','09:00','10:00',8000,null)", [clientId, procedureId]),
+    /Profissional não autorizada/,
+  );
+  assert.equal((await db.query('select count(*)::int as total from appointments')).rows[0].total, totalBefore);
+});
+
+test('transição inválida não altera o histórico', async () => {
+  const appointment = (await asUser(
+    ester,
+    "select id from appointments where starts_at='2027-01-10 14:00:00+00' and status='cancelled'",
+  )).rows[0];
+  assert.ok(appointment?.id);
+  const before = (await asUser(
+    ester,
+    'select count(*)::int as total from appointment_status_history where appointment_id=$1',
+    [appointment.id],
+  )).rows[0].total;
+  await assert.rejects(
+    asUser(ester, "select change_appointment_status($1,'confirmed','Tentativa inválida')", [appointment.id]),
+    /Transição de status não permitida/,
+  );
+  const after = (await asUser(
+    ester,
+    'select count(*)::int as total from appointment_status_history where appointment_id=$1',
+    [appointment.id],
+  )).rows[0].total;
+  assert.equal(after, before);
+});
+
+test('atendimento e ausência não podem ser antecipados', async () => {
+  const clientId = (await asUser(ester, "select id from clients where phone_digits='92988887777'")).rows[0].id;
+  const procedureId = (await asUser(ester, 'select id from procedures where professional_id=$1 limit 1', [p1])).rows[0].id;
+  const id = (await asUser(
+    ester,
+    "select create_appointment($1,$2,null,'2099-01-11','09:00','10:00',8000,'Atendimento futuro') as id",
+    [clientId, procedureId],
+  )).rows[0].id;
+  await asUser(ester, "select change_appointment_status($1,'confirmed',null)", [id]);
+  const before = (await asUser(
+    ester,
+    'select count(*)::int as total from appointment_status_history where appointment_id=$1',
+    [id],
+  )).rows[0].total;
+
+  await assert.rejects(
+    asUser(ester, "select change_appointment_status($1,'in_service',null)", [id]),
+    /O atendimento ainda não começou/,
+  );
+  await assert.rejects(
+    asUser(ester, "select change_appointment_status($1,'no_show','Ausência antecipada')", [id]),
+    /O atendimento ainda não começou/,
+  );
+  const after = (await asUser(
+    ester,
+    'select count(*)::int as total from appointment_status_history where appointment_id=$1',
+    [id],
+  )).rows[0].total;
+  assert.equal(after, before);
 });
 
 test('receita com pagamento parcial não duplica faturamento', async () => {

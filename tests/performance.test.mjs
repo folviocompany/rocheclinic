@@ -151,7 +151,10 @@ test('gasto pendente separa cancelamento de estorno e usa funções reparadas', 
 });
 
 test('agenda aplica conflitos e privacidade no banco', async () => {
-  const migration = await source('supabase/migrations/202611280002_appointments.sql');
+  const [migration, timing] = await Promise.all([
+    source('supabase/migrations/202611280002_appointments.sql'),
+    source('supabase/migrations/202611280003_appointment_status_timing.sql'),
+  ]);
   assert.match(migration, /validate_appointment_conflicts/);
   assert.match(migration, /for update/);
   assert.match(migration, /Conflito na agenda da profissional/);
@@ -160,6 +163,33 @@ test('agenda aplica conflitos e privacidade no banco', async () => {
   assert.match(migration, /get_appointments_window/);
   assert.match(migration, /professional_id\s*=\s*\(select public\.own_professional_id\(\)\)/);
   assert.doesNotMatch(migration, /grant delete on public\.appointments/);
+  assert.match(timing, /p_status in \('in_service','completed','no_show'\) and now\(\)<starts_value/);
+  assert.match(timing, /create or replace function public\.change_appointment_status/);
+});
+
+test('agenda diária usa DAL segura e adia o formulário interativo', async () => {
+  const [page, repository, manager, actions, links] = await Promise.all([
+    source('src/app/(dashboard)/agenda/page.tsx'),
+    source('src/features/appointments/data-access.ts'),
+    source('src/app/(dashboard)/agenda/agenda-manager.tsx'),
+    source('src/app/(dashboard)/agenda/actions.ts'),
+    source('src/components/layout/navigation-links.tsx'),
+  ]);
+
+  assert.match(page, /getDailyAgendaData/);
+  assert.doesNotMatch(page, /\.from\(/);
+  assert.match(repository, /rpc\(['"]get_appointments_window['"]/);
+  assert.match(repository, /parseAppointmentEvents/);
+  assert.match(repository, /Promise\.all\(\[/);
+  assert.doesNotMatch(repository, /select\(['"]\*['"]\)/);
+  assert.match(manager, /dynamic\([\s\S]*import\(['"]\.\/appointment-form-modal['"]\)/);
+  assert.doesNotMatch(manager, /react-hook-form|zodResolver/);
+  assert.match(actions, /requireMember\(\)/);
+  assert.match(actions, /rpc\(['"]create_appointment['"]/);
+  assert.match(actions, /rpc\(['"]change_appointment_status['"]/);
+  assert.match(actions, /revalidatePath\(['"]\/agenda['"]\)/);
+  assert.doesNotMatch(actions, /from\(['"]appointments['"]\)\.(insert|update)/);
+  assert.match(links, /href:\s*['"]\/agenda['"]/);
 });
 
 test('exportação CSV usa a leitura consolidada e exige a camada autenticada', async () => {

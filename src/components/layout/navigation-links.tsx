@@ -2,7 +2,7 @@
 
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChartNoAxesCombined, Settings2, Sparkles, UsersRound, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ChartNoAxesCombined, Settings2, Sparkles, UsersRound, type LucideIcon } from 'lucide-react';
 
 const destinations: Array<{
   href: string;
@@ -10,6 +10,7 @@ const destinations: Array<{
   mobileLabel: string;
   icon: LucideIcon;
 }> = [
+  { href: '/agenda', label: 'Agenda', mobileLabel: 'Agenda', icon: CalendarDays },
   { href: '/financeiro', label: 'Financeiro', mobileLabel: 'Financeiro', icon: ChartNoAxesCombined },
   { href: '/clientes', label: 'Clientes', mobileLabel: 'Clientes', icon: UsersRound },
   { href: '/procedimentos', label: 'Procedimentos', mobileLabel: 'Serviços', icon: Sparkles },
