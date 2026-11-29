@@ -40,4 +40,5 @@ export type Database = { public: { Tables: {
   update_expense_recurrence: { Args: { p_id: string; p_description: string; p_category_id: string; p_amount_cents: number; p_responsibility: string }; Returns: undefined };
   stop_expense_recurrence: { Args: { p_id: string }; Returns: undefined };
   get_financial_dashboard: { Args: { p_start: string; p_end: string }; Returns: Json };
+  get_current_member_context: { Args: Record<string, never>; Returns: Json };
 }; Enums: { [_ in never]: never }; CompositeTypes: { [_ in never]: never } } };
