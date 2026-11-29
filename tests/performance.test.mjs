@@ -110,6 +110,18 @@ test('clientes são filtradas e paginadas no banco sem carregar o formulário pe
   assert.doesNotMatch(manager, /features\/clients\/schema/);
 });
 
+test('procedimentos selecionam somente os campos usados e adiam o formulário', async () => {
+  const [page, manager] = await Promise.all([
+    source('src/app/(dashboard)/procedimentos/page.tsx'),
+    source('src/app/(dashboard)/procedimentos/procedure-manager.tsx'),
+  ]);
+
+  assert.doesNotMatch(page, /select\(['"]\*['"]\)/);
+  assert.match(page, /select\(['"]id,name,category,description,price_cents,duration_minutes,return_interval_days,requires_return_confirmation,active['"]\)/);
+  assert.match(manager, /dynamic\([\s\S]*import\(['"]\.\/procedure-form-modal['"]\)/);
+  assert.doesNotMatch(manager, /react-hook-form|zodResolver|features\/procedures\/schema/);
+});
+
 test('gasto pendente separa cancelamento de estorno e usa funções reparadas', async () => {
   const [payable, reversal, migration] = await Promise.all([
     source('src/app/(dashboard)/financeiro/accounts-payable-panel.tsx'),

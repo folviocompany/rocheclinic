@@ -6,7 +6,7 @@ export default async function ProceduresPage() {
   const { supabase, professional } = await requireMember();
   const { data, error } = await supabase
     .from('procedures')
-    .select('*')
+    .select('id,name,category,description,price_cents,duration_minutes,return_interval_days,requires_return_confirmation,active')
     .eq('professional_id', professional.id)
     .order('active', { ascending: false })
     .order('name');
