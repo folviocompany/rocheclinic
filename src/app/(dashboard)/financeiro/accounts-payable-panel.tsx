@@ -1,43 +1,30 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
-import { LoaderCircle, ReceiptText } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { useState } from 'react';
+import dynamic from 'next/dynamic';
+import { ReceiptText } from 'lucide-react';
 import type { OpenExpenseRow } from '@/features/finances/dashboard';
-import { expenseSettlementFormSchema, formatMoney, type ExpenseSettlementFormValues } from '@/features/finances/schema';
-import { settleExpense } from './actions';
-import { FinancialAccountPanel, FinancialAccountRow, FinancialField, FinancialModal, FinancialPaymentMethodOptions, financialToday, formatFinancialDate } from './financial-account-ui';
-import { FinancialCancellationModal, type FinancialCancellationTarget } from './financial-cancellation-modal';
+import { formatMoney } from '@/features/finances/format';
+import { FinancialAccountPanel, FinancialAccountRow, FinancialModalLoading, financialToday, formatFinancialDate } from './financial-account-ui';
+import type { FinancialCancellationTarget } from './financial-cancellation-modal';
+
+const ExpenseSettlementModal = dynamic(() =>
+  import('./expense-settlement-modal').then((module) => module.ExpenseSettlementModal),
+  { loading: () => <FinancialModalLoading /> },
+);
+const FinancialCancellationModal = dynamic(() =>
+  import('./financial-cancellation-modal').then((module) => module.FinancialCancellationModal),
+  { loading: () => <FinancialModalLoading /> },
+);
 
 export function AccountsPayablePanel({ items }: { items: OpenExpenseRow[] }) {
   const [selected, setSelected] = useState<OpenExpenseRow | null>(null);
   const [cancellation, setCancellation] = useState<FinancialCancellationTarget | null>(null);
   const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
-  const [pending, startTransition] = useTransition();
-  const form = useForm<ExpenseSettlementFormValues>({
-    resolver: zodResolver(expenseSettlementFormSchema),
-    defaultValues: { expenseId: '', paidAt: financialToday, paymentMethod: 'pix' },
-  });
 
   function openSettlement(item: OpenExpenseRow) {
     setNotice(null);
     setSelected(item);
-    form.reset({ expenseId: item.id, paidAt: financialToday, paymentMethod: 'pix' });
-  }
-
-  function submit(values: ExpenseSettlementFormValues) {
-    startTransition(async () => {
-      const result = await settleExpense(values);
-      if (!result.ok) {
-        if (result.fieldErrors) Object.entries(result.fieldErrors).forEach(([field, message]) => form.setError(field as keyof ExpenseSettlementFormValues, { message }));
-        setNotice({ kind: 'error', text: result.message });
-        return;
-      }
-      setSelected(null);
-      setNotice({ kind: 'success', text: result.message });
-    });
   }
 
   return <>
@@ -57,18 +44,11 @@ export function AccountsPayablePanel({ items }: { items: OpenExpenseRow[] }) {
       />)}
     </FinancialAccountPanel>
 
-    {selected && <FinancialModal labelledBy="settlement-title" overline="SAÍDA FINANCEIRA" title="Quitar conta a pagar" description={<>{selected.description} · {formatMoney(selected.amount_cents)}</>} pending={pending} onClose={() => setSelected(null)}>
-      <form className="procedure-form" onSubmit={form.handleSubmit(submit)} noValidate>
-        <input type="hidden" {...form.register('expenseId')} />
-        <div className="form-row two">
-          <FinancialField label="Data do pagamento" error={form.formState.errors.paidAt?.message}><input type="date" {...form.register('paidAt')} /></FinancialField>
-          <FinancialField label="Forma de pagamento" error={form.formState.errors.paymentMethod?.message}><select {...form.register('paymentMethod')}><FinancialPaymentMethodOptions /></select></FinancialField>
-        </div>
-        <p className="payment-balance">A quitação registrará uma saída de caixa integral de {formatMoney(selected.amount_cents)}.</p>
-        {notice?.kind === 'error' && <p className="alert error">{notice.text}</p>}
-        <div className="modal-actions"><Button type="button" variant="outline" onClick={() => setSelected(null)} disabled={pending}>Cancelar</Button><Button type="submit" disabled={pending}>{pending ? <><LoaderCircle className="spin" size={17}/> Salvando…</> : 'Confirmar pagamento'}</Button></div>
-      </form>
-    </FinancialModal>}
+    {selected && <ExpenseSettlementModal
+      item={selected}
+      onClose={() => setSelected(null)}
+      onSuccess={(message) => { setSelected(null); setNotice({ kind: 'success', text: message }); }}
+    />}
     {cancellation && <FinancialCancellationModal target={cancellation} onClose={() => setCancellation(null)} onSuccess={(message) => { setCancellation(null); setNotice({ kind: 'success', text: message }); }} />}
   </>;
 }

@@ -87,24 +87,54 @@ test('funções da Vercel permanecem na mesma região do Supabase', async () => 
 });
 
 test('contas a receber e a pagar compartilham os mesmos componentes visuais', async () => {
-  const [receivable, payable, shared] = await Promise.all([
+  const [receivable, payable, paymentModal, settlementModal, shared] = await Promise.all([
     source('src/app/(dashboard)/financeiro/accounts-receivable-panel.tsx'),
     source('src/app/(dashboard)/financeiro/accounts-payable-panel.tsx'),
+    source('src/app/(dashboard)/financeiro/receivable-payment-modal.tsx'),
+    source('src/app/(dashboard)/financeiro/expense-settlement-modal.tsx'),
     source('src/app/(dashboard)/financeiro/financial-account-ui.tsx'),
   ]);
 
   for (const panel of [receivable, payable]) {
     assert.match(panel, /FinancialAccountPanel/);
     assert.match(panel, /FinancialAccountRow/);
-    assert.match(panel, /FinancialModal/);
-    assert.match(panel, /FinancialField/);
     assert.doesNotMatch(panel, /function Field/);
+  }
+
+  for (const modal of [paymentModal, settlementModal]) {
+    assert.match(modal, /FinancialModal/);
+    assert.match(modal, /FinancialField/);
   }
 
   assert.match(shared, /export function FinancialAccountPanel/);
   assert.match(shared, /export function FinancialAccountRow/);
   assert.match(shared, /export function FinancialModal/);
+  assert.match(shared, /export function FinancialModalLoading/);
   assert.match(shared, /export function FinancialField/);
+  assert.match(shared, /machinePeriodValue\(['"]day['"]\)/);
+  assert.doesNotMatch(shared, /features\/finances\/schema/);
+});
+
+test('financeiro adia formulários e validações até a abertura dos modais', async () => {
+  const [receivable, payable, reversal, formatter, paymentMethods] = await Promise.all([
+    source('src/app/(dashboard)/financeiro/accounts-receivable-panel.tsx'),
+    source('src/app/(dashboard)/financeiro/accounts-payable-panel.tsx'),
+    source('src/app/(dashboard)/financeiro/financial-reversal-panel.tsx'),
+    source('src/features/finances/format.ts'),
+    source('src/features/finances/payment-methods.ts'),
+  ]);
+
+  assert.match(receivable, /dynamic\([\s\S]*import\(['"]\.\/receivable-payment-modal['"]\)/);
+  assert.match(payable, /dynamic\([\s\S]*import\(['"]\.\/expense-settlement-modal['"]\)/);
+  for (const panel of [receivable, payable]) {
+    assert.match(panel, /dynamic\([\s\S]*import\(['"]\.\/financial-cancellation-modal['"]\)/);
+    assert.doesNotMatch(panel, /react-hook-form|zodResolver|features\/finances\/schema/);
+  }
+  assert.match(reversal, /dynamic\([\s\S]*import\(['"]\.\/financial-reversal-modal['"]\)/);
+  assert.doesNotMatch(reversal, /react-hook-form|zodResolver|features\/finances\/schema/);
+  assert.match(formatter, /export function formatMoney/);
+  assert.doesNotMatch(formatter, /from ['"]zod['"]/);
+  assert.doesNotMatch(paymentMethods, /from ['"]zod['"]/);
 });
 
 test('clientes são filtradas e paginadas no banco sem carregar o formulário pesado', async () => {

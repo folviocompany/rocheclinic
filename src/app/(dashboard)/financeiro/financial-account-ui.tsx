@@ -3,7 +3,8 @@
 import type { ReactNode } from 'react';
 import { CheckCircle2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { paymentMethods } from '@/features/finances/schema';
+import { machinePeriodValue } from '@/features/finances/period';
+import { paymentMethods } from '@/features/finances/payment-methods';
 
 type Notice = { kind: 'success' | 'error'; text: string } | null;
 
@@ -16,7 +17,7 @@ const methodLabels: Record<string, string> = {
   other: 'Outros',
 };
 
-export const financialToday = new Date().toISOString().slice(0, 10);
+export const financialToday = machinePeriodValue('day');
 
 export function formatFinancialDate(date: string) {
   return new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
@@ -74,6 +75,14 @@ export function FinancialModal({ labelledBy, overline, title, description, pendi
     <div className="modal-heading"><div><span className="overline">{overline}</span><h2 id={labelledBy}>{title}</h2><p>{description}</p></div><button className="modal-close" onClick={onClose} disabled={pending} aria-label="Fechar"><X size={20}/></button></div>
     {children}
   </section></div>;
+}
+
+export function FinancialModalLoading() {
+  return <div className="modal-backdrop" role="status" aria-live="polite">
+    <section className="procedure-modal finance-modal">
+      <p className="procedure-form">Carregando formulário…</p>
+    </section>
+  </div>;
 }
 
 export function FinancialField({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {

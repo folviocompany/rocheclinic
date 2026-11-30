@@ -1,9 +1,8 @@
 import { z } from 'zod';
+import { paymentMethods } from './payment-methods.ts';
 
 const moneyPattern = /^\d{1,7}([.,]\d{1,2})?$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-export const paymentMethods = ['pix', 'cash', 'debit_card', 'credit_card', 'transfer', 'other'] as const;
-
 const money = (label: string, allowZero = false) => z.string().trim().regex(moneyPattern, `Informe ${label.toLowerCase()} válido.`).refine((value) => allowZero || moneyToCents(value) > 0, `${label} deve ser maior que zero.`);
 
 export const revenueFormSchema = z.object({
@@ -82,4 +81,3 @@ export type FinancialReversalValues = z.infer<typeof financialReversalSchema>;
 export type FinancialReopenValues = z.infer<typeof financialReopenSchema>;
 
 export function moneyToCents(value: string) { return Math.round(Number((value || '0').replace(',', '.')) * 100); }
-export function formatMoney(cents: number) { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100); }
