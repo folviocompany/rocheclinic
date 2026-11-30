@@ -1,10 +1,6 @@
 import { financialPeriod, currentMonth } from "@/features/finances/period";
-import { scopeFinancialData } from "@/features/finances/scope";
 import { Landmark } from "lucide-react";
-import {
-  buildFinancialDashboard,
-  type FinancialRegime,
-} from "@/features/finances/dashboard";
+import type { FinancialRegime } from "@/features/finances/dashboard";
 import { getFinancialDashboardData } from "@/features/finances/data-access";
 import { FinancialDashboard } from "./financial-dashboard";
 
@@ -38,13 +34,6 @@ export default async function FinancePage({
     params.scope === "clinic" || options.some((p) => p.id === params.scope)
       ? params.scope!
       : "all";
-  const data = buildFinancialDashboard(
-    scopeFinancialData(payload, scope),
-    regime,
-    period.end,
-    period.kind,
-  );
-
   return (
     <>
       <div className="page-heading procedure-heading finance-title">
@@ -68,15 +57,7 @@ export default async function FinancePage({
         scope={scope}
         professionalOptions={options}
         regime={regime}
-        clients={payload.clients.map((item) => ({
-          id: item.id,
-          name: item.full_name,
-        }))}
-        procedures={payload.procedures.map((item) => ({
-          id: item.id,
-          name: item.name,
-        }))}
-        data={data}
+        payload={payload}
       />
     </>
   );

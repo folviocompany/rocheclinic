@@ -137,6 +137,23 @@ test('financeiro adia formulários e validações até a abertura dos modais', a
   assert.doesNotMatch(paymentMethods, /from ['"]zod['"]/);
 });
 
+test('filtros de visão financeira reutilizam o payload sem nova consulta ao servidor', async () => {
+  const [page, dashboard] = await Promise.all([
+    source('src/app/(dashboard)/financeiro/page.tsx'),
+    source('src/app/(dashboard)/financeiro/financial-dashboard.tsx'),
+  ]);
+
+  assert.match(page, /payload=\{payload\}/);
+  assert.doesNotMatch(page, /buildFinancialDashboard|scopeFinancialData/);
+  assert.match(dashboard, /useMemo/);
+  assert.match(dashboard, /buildFinancialDashboard\(/);
+  assert.match(dashboard, /scopeFinancialData\(payload, activeScope\)/);
+  assert.match(dashboard, /window\.history\.pushState/);
+  assert.match(dashboard, /changeView\("competence"\)/);
+  assert.match(dashboard, /changeView\("cash"\)/);
+  assert.match(dashboard, /changeView\(activeRegime, event\.target\.value\)/);
+});
+
 test('clientes são filtradas e paginadas no banco sem carregar o formulário pesado', async () => {
   const [page, repository, manager] = await Promise.all([
     source('src/app/(dashboard)/clientes/page.tsx'),
