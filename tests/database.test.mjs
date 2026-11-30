@@ -39,6 +39,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/202611290001_repair_receivable_cancellation.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611290002_repair_receivable_reversal_lifecycle.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611290003_restore_financial_dashboard_extensions.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202611290004_fix_refund_cash_balance.sql', import.meta.url), 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [ester, izabela, outsider]);
   await db.query("insert into profiles (id, display_name) values ($1, 'Profissional A'), ($2, 'Profissional B')", [ester, izabela]);
   await db.query("insert into professionals (id, user_id, specialty) values ($1, $2, 'Área A'), ($3, $4, 'Área B')", [p1, ester, p2, izabela]);
@@ -491,6 +492,15 @@ test('dashboard financeiro é consolidado em uma única função segura', async 
   assert.ok(dashboard.openReceivables.every((item) => item.professional_id === p1));
   assert.ok(dashboard.openExpenses.every((item) => item.created_by === ester));
   assert.ok(dashboard.openExpenses.every((item) => ['planned', 'pending'].includes(item.status)));
+
+  const refunded = dashboard.receivables.find((item) => item.description === 'Devolução recebível');
+  const refundedIncome = dashboard.cashPayments
+    .filter((item) => item.receivable_id === refunded.id)
+    .reduce((total, item) => total + Number(item.amount_cents), 0);
+  const refundedOutcome = dashboard.cashReversals
+    .filter((item) => item.target_id === refunded.id)
+    .reduce((total, item) => total + Number(item.amount_cents), 0);
+  assert.equal(refundedIncome, refundedOutcome);
 });
 
 test('função consolidada não vaza dados para conta sem vínculo', async () => {
