@@ -15,7 +15,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatMoney } from "@/features/finances/schema";
+import { formatMoney } from "@/features/finances/format";
 import dynamic from "next/dynamic";
 const FinancialEntryModal = dynamic(
   () => import("./financial-entry-modal").then((m) => m.FinancialEntryModal),

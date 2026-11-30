@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatMoney } from "@/features/finances/schema";
+import { formatMoney } from "@/features/finances/format";
 import {
   selectHistory,
   type HistoryFilters,

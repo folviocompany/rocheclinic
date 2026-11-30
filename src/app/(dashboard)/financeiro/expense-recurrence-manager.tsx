@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Pencil, Repeat2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatMoney } from "@/features/finances/schema";
+import { formatMoney } from "@/features/finances/format";
 import type { ExpenseRecurrenceRow } from "@/features/finances/dashboard";
 import { stopExpenseRecurrence, updateExpenseRecurrence } from "./actions";
 

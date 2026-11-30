@@ -13,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatMoney } from "@/features/finances/schema";
+import { formatMoney } from "@/features/finances/format";
 import type {
   FinancialDashboardViewModel,
   FinancialRegime,

@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import {
   expenseFormSchema,
   revenueFormSchema,
-  paymentMethods,
   type ExpenseFormValues,
   type RevenueFormValues,
 } from "@/features/finances/schema";
+import { paymentMethods } from "@/features/finances/payment-methods";
 import { registerExpense, registerRevenue } from "./actions";
 type Option = { id: string; name: string };
 const today = new Date().toISOString().slice(0, 10);
